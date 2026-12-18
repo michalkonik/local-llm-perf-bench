@@ -25,16 +25,21 @@ Both print a summary table at the end and (if given) write every request to JSON
 - They do **not** measure time to first token or prefill speed separately (the first is visible in a chat client; for prefill send one long prompt and read `timings.prompt_per_second`).
 
 Used for the speculative-decoding and tensor-split measurements in
-[local-llm-bench-results/SPEC-DECODING.md](https://github.com/michal-koniu/local-llm-bench-results/blob/main/SPEC-DECODING.md); how they fit into a tuning procedure:
-[llm-education: speeding up generation](https://github.com/michal-koniu/llm-education/tree/main/en/speeding-up-generation).
+[local-llm-bench-results/SPEC-DECODING.md](https://github.com/michalkonik/local-llm-bench-results/blob/main/SPEC-DECODING.md); how they fit into a tuning procedure:
+[llm-education: speeding up generation](https://github.com/michalkonik/llm-education/tree/main/en/speeding-up-generation).
 
 ## bench_stream.py — any engine, real sampling
 
-`bench_stream.py MODEL TEMP TOP_P TOP_K [OUT.json]` measures decode speed from the client side of a streaming
+`bench_stream.py MODEL TEMP TOP_P TOP_K [OUT.json]` measures decode speed and prefill speed from the client side of a streaming
 request, so it works the same for llama-server, vLLM, radiance or llama-swap in front of them. Always pass the
 model vendor's sampling: speculative decoding accepts many more draft tokens at temperature 0, so greedy numbers
-overstate what real chats get. `BENCH_N=1,4,8` sets the parallel streams, `BENCH_URL` the server,
-`BENCH_CODE_FILE` the long-context source file.
+overstate what real chats get.
+
+Environment variables: `BENCH_N=1,4,8` (parallel streams), `BENCH_REPS=2` (repetitions per cell), `BENCH_MAX_TOKENS=700`,
+`BENCH_PROMPTS=chat,code16k`, `BENCH_URL` (server base URL), `BENCH_API_KEY` (optional Bearer token),
+`BENCH_CODE_FILE` (long-context source file).
+
+Compare two saved runs side-by-side: `python3 bench_stream.py --compare BASE.json NEW.json`.
 
 ## spec_sweep.py — tune llama.cpp speculative decoding
 
