@@ -78,7 +78,7 @@ PROMPTS = {k: ALL_PROMPTS[k] for k in selected if k in ALL_PROMPTS}
 if not PROMPTS:
     sys.exit(f"No valid prompts selected from {selected}; choose from {list(ALL_PROMPTS)}")
 
-def stream(msgs, out):
+def stream(msgs, out, errors):
     body = dict(model=model, messages=msgs, max_tokens=max_tokens, temperature=temp, top_p=top_p, top_k=top_k,
                 stream=True, stream_options={"include_usage": True})
     headers = {"Content-Type": "application/json"}
@@ -86,15 +86,19 @@ def stream(msgs, out):
         headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(), headers)
     t0, first, last, usage, chunks = time.time(), None, None, None, 0
-    for line in urllib.request.urlopen(req, timeout=1800):
-        line = line.strip()
-        if not line.startswith(b"data:") or line == b"data: [DONE]":
-            continue
-        j = json.loads(line[5:])
-        usage = j.get("usage") or usage
-        d = (j.get("choices") or [{}])[0].get("delta", {})
-        if d.get("content") or d.get("reasoning_content") or d.get("reasoning"):
-            last = time.time(); first = first or last; chunks += 1
+    try:
+        for line in urllib.request.urlopen(req, timeout=1800):
+            line = line.strip()
+            if not line.startswith(b"data:") or line == b"data: [DONE]":
+                continue
+            j = json.loads(line[5:])
+            usage = j.get("usage") or usage
+            d = (j.get("choices") or [{}])[0].get("delta", {})
+            if d.get("content") or d.get("reasoning_content") or d.get("reasoning"):
+                last = time.time(); first = first or last; chunks += 1
+    except Exception as exc:
+        errors.append(str(exc))
+        return
     n = (usage or {}).get("completion_tokens") or chunks
     prompt_toks = (usage or {}).get("prompt_tokens") or 0
     dt = (last - first) if (first is not None and last is not None and last > first) else 0.0
@@ -106,9 +110,11 @@ results = []
 for conc in levels:
     for name, msgs in PROMPTS.items():
         for rep in range(reps):
-            out = []
-            th = [threading.Thread(target=stream, args=(msgs, out)) for _ in range(conc)]
+            out, errors = [], []
+            th = [threading.Thread(target=stream, args=(msgs, out, errors)) for _ in range(conc)]
             [t.start() for t in th]; [t.join() for t in th]
+            if errors or not out:
+                sys.exit(f"Request failed ({model} {name} conc={conc} rep={rep}): {'; '.join(errors) or 'no output'}")
             per = sum(o["tps"] for o in out) / len(out)
             ttft = out[0]["ttft"]
             ptoks = out[0]["prompt"]
